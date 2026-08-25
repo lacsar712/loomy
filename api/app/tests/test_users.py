@@ -1,7 +1,65 @@
+import uuid
+
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.modules.users.repository import get_by_email
 from tests.conftest import add_member, auth_as, make_user, make_workspace
+
+
+def _register_payload(email: str, username: str, password: str) -> dict:
+    return {
+        "email": email,
+        "username": username,
+        "password": password,
+        "first_name": "Test",
+        "last_name": "User",
+    }
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "Ab!123",  # too short
+        "abcdefg!",  # no uppercase
+        "ABCDEFG!",  # no lowercase
+        "Abcdefg1",  # no special character
+    ],
+)
+def test_register_rejects_weak_password_with_400(
+    client: TestClient, db: Session, password: str
+) -> None:
+    unique = uuid.uuid4().hex[:8]
+    email = f"weak-{unique}@test.com"
+
+    response = client.post(
+        "/api/users",
+        json=_register_payload(email, f"weak{unique}", password),
+    )
+
+    assert response.status_code == 400
+    assert "Password must" in response.json()["detail"]
+    # The weak password must never have been hashed or written.
+    assert get_by_email(db, email) is None
+
+
+def test_register_accepts_compliant_password(
+    client: TestClient, db: Session
+) -> None:
+    unique = uuid.uuid4().hex[:8]
+    email = f"strong-{unique}@test.com"
+
+    response = client.post(
+        "/api/users",
+        json=_register_payload(email, f"strong{unique}", "Str0ng!Password"),
+    )
+
+    assert response.status_code == 201
+    assert response.json()["email"] == email
+    created = get_by_email(db, email)
+    assert created is not None
+    assert created.hashed_password != "Str0ng!Password"
 
 
 def test_get_user_no_shared_workspace_hides_email(

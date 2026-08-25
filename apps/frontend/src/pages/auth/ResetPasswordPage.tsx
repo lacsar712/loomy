@@ -4,9 +4,13 @@ import { PageTitle } from "@/components/PageTitle";
 import { Header } from "@/components/layout";
 import { Button, Input } from "@/components/ui";
 import { formatApiError } from "@/lib/api";
+import {
+  isPasswordValid,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_POLICY_MESSAGE,
+} from "@/lib/passwordPolicy";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const MIN_PASSWORD_LENGTH = 8;
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -25,8 +29,8 @@ export function ResetPasswordPage() {
       setError("This reset link is missing its token. Request a new one.");
       return;
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    if (!isPasswordValid(password)) {
+      setError(PASSWORD_POLICY_MESSAGE);
       return;
     }
     if (password !== confirm) {
@@ -66,7 +70,8 @@ export function ResetPasswordPage() {
             Set a new password
           </h1>
           <p className="mt-1 text-[var(--text-secondary)]">
-            Pick something you don&apos;t use anywhere else.
+            Pick something you don&apos;t use anywhere else.{" "}
+            {PASSWORD_POLICY_MESSAGE}
           </p>
 
           {status === "done" ? (

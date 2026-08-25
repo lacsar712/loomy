@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.password_policy import validate_password
 from app.core.security import hash_password
 from app.modules.users.model import User
 from app.modules.users.repository import create as create_user
@@ -18,6 +19,9 @@ def get_user_by_id(db: Session, user_id: UUID) -> User | None:
 
 
 def register_user(db: Session, data: UserCreate) -> User:
+    # Policy check runs before any existence lookup so a weak-password
+    # 400 can never hint whether the email/username is already taken.
+    validate_password(data.password)
     if get_by_email(db, data.email):
         raise ValueError("Email already registered")
     if get_by_username(db, data.username):

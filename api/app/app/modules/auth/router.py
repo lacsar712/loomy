@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.config import settings
-from app.core.login_rate_limit import enforce_login_rate_limit
+from app.core.login_rate_limit import enforce_login_rate_limit, record_login_failure
+from app.core.password_policy import PASSWORD_POLICY_MESSAGE, validate_password
 from app.core.redis import set_oauth_state, validate_oauth_state
 from app.core.token_store import revoke_all_user_refresh_tokens
 from app.db.session import get_db
@@ -89,11 +90,13 @@ def get_current_user_profile(
 def login_endpoint(
     data: LoginRequest,
     response: Response,
+    request: Request,
     db: Session = Depends(get_db),
     _rl: None = Depends(enforce_login_rate_limit),
 ) -> Token:
     token = login(db, data)
     if not token:
+        record_login_failure(request)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password",
@@ -146,11 +149,13 @@ def password_reset_confirm_endpoint(
     data: PasswordResetConfirm,
     db: Session = Depends(get_db),
 ) -> SimpleStatusResponse:
-    if len(data.new_password) < 8:
+    try:
+        validate_password(data.new_password)
+    except ValueError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be at least 8 characters.",
-        )
+            detail=PASSWORD_POLICY_MESSAGE,
+        ) from None
     result = consume_password_reset(db, data.token, data.new_password)
     if not result.ok:
         raise HTTPException(

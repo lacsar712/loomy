@@ -5,6 +5,7 @@ import { PageTitle } from "@/components/PageTitle";
 import { Header } from "@/components/layout";
 import { Button, Input } from "@/components/ui";
 import { formatApiError } from "@/lib/api";
+import { isPasswordValid, PASSWORD_POLICY_MESSAGE } from "@/lib/passwordPolicy";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -23,6 +24,10 @@ export function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (!isPasswordValid(password)) {
+      setError(PASSWORD_POLICY_MESSAGE);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/users`, {
@@ -121,6 +126,9 @@ export function RegisterPage() {
               required
               autoComplete="new-password"
             />
+            <p className="-mt-2 text-xs text-[var(--text-muted)]">
+              {PASSWORD_POLICY_MESSAGE}
+            </p>
             {error && <p className="text-sm text-[var(--error)]">{error}</p>}
             <Button type="submit" fullWidth size="lg" disabled={loading}>
               {loading ? "..." : t("common.signUp")}

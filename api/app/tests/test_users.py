@@ -87,3 +87,56 @@ def test_get_user_not_found_returns_404(client: TestClient, db: Session) -> None
     response = client.get(f"/api/users/{uuid.uuid4()}")
 
     assert response.status_code == 404
+
+
+def _register_payload(**overrides: str) -> dict[str, str]:
+    import uuid
+
+    unique = uuid.uuid4().hex[:8]
+    payload = {
+        "email": f"new-{unique}@test.com",
+        "username": f"new{unique}",
+        "password": "StrongP@ss1",
+        "first_name": "New",
+        "last_name": "User",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_register_rejects_weak_password_with_400(
+    client: TestClient, db: Session
+) -> None:
+    """A password missing an uppercase / special char must be refused with a
+    400 before it is ever hashed into the database."""
+    response = client.post("/api/users", json=_register_payload(password="weakpass"))
+
+    assert response.status_code == 400
+    detail = response.json()["detail"].lower()
+    # Message describes the rule, never whether the account exists.
+    assert "exist" not in detail
+    assert "already" not in detail
+
+
+def test_register_accepts_strong_password(client: TestClient, db: Session) -> None:
+    response = client.post("/api/users", json=_register_payload())
+
+    assert response.status_code == 201
+
+
+def test_register_weak_password_checked_before_existence(
+    client: TestClient, db: Session
+) -> None:
+    """Even when the email already exists, a weak password yields the same
+    generic 400 -- registration is not an existence oracle."""
+    existing = make_user(db)
+
+    response = client.post(
+        "/api/users",
+        json=_register_payload(email=existing.email, password="weakpass"),
+    )
+
+    assert response.status_code == 400
+    detail = response.json()["detail"].lower()
+    assert "already registered" not in detail
+    assert existing.email not in response.json()["detail"]

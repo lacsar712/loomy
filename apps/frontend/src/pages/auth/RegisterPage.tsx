@@ -4,7 +4,9 @@ import { useI18n } from "@/context/I18nContext";
 import { PageTitle } from "@/components/PageTitle";
 import { Header } from "@/components/layout";
 import { Button, Input } from "@/components/ui";
+import { PasswordRequirementsHint } from "@/components/PasswordRequirementsHint";
 import { formatApiError } from "@/lib/api";
+import { validatePassword } from "@/lib/passwordPolicy";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -23,6 +25,13 @@ export function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    const policy = validatePassword(password);
+    if (!policy.valid) {
+      setError(policy.errors[0]);
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/users`, {
@@ -121,6 +130,7 @@ export function RegisterPage() {
               required
               autoComplete="new-password"
             />
+            {password && <PasswordRequirementsHint password={password} />}
             {error && <p className="text-sm text-[var(--error)]">{error}</p>}
             <Button type="submit" fullWidth size="lg" disabled={loading}>
               {loading ? "..." : t("common.signUp")}

@@ -5,6 +5,11 @@ import { PageTitle } from "@/components/PageTitle";
 import { Header } from "@/components/layout";
 import { Button, Input } from "@/components/ui";
 import { formatApiError } from "@/lib/api";
+import {
+  PASSWORD_MIN_LENGTH,
+  isPasswordValid,
+  passwordPolicyError,
+} from "@/lib/passwordPolicy";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
@@ -23,6 +28,12 @@ export function RegisterPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    // Same rule set the backend enforces; catch it client-side for
+    // instant feedback instead of waiting for the 400.
+    if (!isPasswordValid(password)) {
+      setError(passwordPolicyError(password) ?? "Password doesn't meet the requirements.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/users`, {
@@ -120,6 +131,8 @@ export function RegisterPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="new-password"
+              minLength={PASSWORD_MIN_LENGTH}
+              error={password ? (passwordPolicyError(password) ?? undefined) : undefined}
             />
             {error && <p className="text-sm text-[var(--error)]">{error}</p>}
             <Button type="submit" fullWidth size="lg" disabled={loading}>

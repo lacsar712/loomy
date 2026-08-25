@@ -99,3 +99,67 @@ def auth_as(client: TestClient, user: User) -> None:
     """Override get_current_user so requests through `client` are
     authenticated as `user`, without going through a real JWT login."""
     app.dependency_overrides[get_current_user] = lambda: user
+
+
+class _FakeLoginScript:
+    """Test double for the redis-py Lua Script object used by the login
+    rate limiter. Mirrors _RECORD_FAILURE_SCRIPT in app.core.login_rate_limit:
+    INCR the key, and EXPIRE it only when it is first created (the start
+    of the fixed 15-minute window)."""
+
+    def __init__(self, redis: "FakeLoginRedis") -> None:
+        self._redis = redis
+
+    def __call__(self, keys: list[str], args: list[object]) -> int:
+        key = keys[0]
+        ttl = int(args[0])
+        count = self._redis.incr(key)
+        if count == 1:
+            self._redis.expire(key, ttl)
+        return count
+
+
+class FakeLoginRedis:
+    """Minimal redis-py stand-in for the login rate limiter (get / incr /
+    expire / register_script / delete). Counters and TTLs live in memory;
+    `expire_calls` lets tests assert the window TTL is set exactly once
+    per window and never refreshed by later failures."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self._fail = fail
+        self.counters: dict[str, int] = {}
+        self.ttls: dict[str, int] = {}
+        self.expire_calls: list[tuple[str, int]] = []
+
+    def get(self, key: str) -> str | None:
+        if self._fail:
+            raise ConnectionError("redis unreachable")
+        value = self.counters.get(key)
+        return str(value) if value is not None else None
+
+    def incr(self, key: str) -> int:
+        self.counters[key] = self.counters.get(key, 0) + 1
+        return self.counters[key]
+
+    def expire(self, key: str, seconds: int) -> bool:
+        self.expire_calls.append((key, seconds))
+        self.ttls[key] = seconds
+        return True
+
+    def register_script(self, _script: str) -> _FakeLoginScript:
+        return _FakeLoginScript(self)
+
+    def delete(self, key: str) -> None:
+        self.counters.pop(key, None)
+        self.ttls.pop(key, None)
+
+
+@pytest.fixture
+def fake_login_redis(monkeypatch: pytest.MonkeyPatch) -> FakeLoginRedis:
+    """Point the login rate limiter at an in-memory Redis so 429 behavior
+    is deterministic and never depends on (or pollutes) a real Redis."""
+    from app.core import login_rate_limit
+
+    fake = FakeLoginRedis()
+    monkeypatch.setattr(login_rate_limit, "get_redis", lambda: fake)
+    return fake

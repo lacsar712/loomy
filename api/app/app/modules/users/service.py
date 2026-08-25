@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.password_policy import validate_password
 from app.core.security import hash_password
 from app.modules.users.model import User
 from app.modules.users.repository import create as create_user
@@ -18,6 +19,10 @@ def get_user_by_id(db: Session, user_id: UUID) -> User | None:
 
 
 def register_user(db: Session, data: UserCreate) -> User:
+    # Check the password first: the resulting error is identical whether
+    # or not the email/username already exists, so it can't be used as an
+    # account-enumeration oracle.
+    validate_password(data.password)
     if get_by_email(db, data.email):
         raise ValueError("Email already registered")
     if get_by_username(db, data.username):

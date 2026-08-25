@@ -4,9 +4,13 @@ import { PageTitle } from "@/components/PageTitle";
 import { Header } from "@/components/layout";
 import { Button, Input } from "@/components/ui";
 import { formatApiError } from "@/lib/api";
+import {
+  PASSWORD_MIN_LENGTH,
+  isPasswordValid,
+  passwordPolicyError,
+} from "@/lib/passwordPolicy";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
-const MIN_PASSWORD_LENGTH = 8;
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -25,8 +29,11 @@ export function ResetPasswordPage() {
       setError("This reset link is missing its token. Request a new one.");
       return;
     }
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+    // Same rule set the backend enforces on confirm.
+    if (!isPasswordValid(password)) {
+      setError(
+        passwordPolicyError(password) ?? "Password doesn't meet the requirements.",
+      );
       return;
     }
     if (password !== confirm) {
@@ -82,7 +89,8 @@ export function ResetPasswordPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="new-password"
-                minLength={MIN_PASSWORD_LENGTH}
+                minLength={PASSWORD_MIN_LENGTH}
+                error={password ? (passwordPolicyError(password) ?? undefined) : undefined}
               />
               <Input
                 label="Confirm password"
@@ -91,7 +99,7 @@ export function ResetPasswordPage() {
                 onChange={(e) => setConfirm(e.target.value)}
                 required
                 autoComplete="new-password"
-                minLength={MIN_PASSWORD_LENGTH}
+                minLength={PASSWORD_MIN_LENGTH}
               />
               {error && <p className="text-sm text-[var(--error)]">{error}</p>}
               <Button

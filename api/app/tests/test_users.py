@@ -1,6 +1,8 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.modules.users.repository import get_by_email
 from tests.conftest import add_member, auth_as, make_user, make_workspace
 
 
@@ -87,3 +89,52 @@ def test_get_user_not_found_returns_404(client: TestClient, db: Session) -> None
     response = client.get(f"/api/users/{uuid.uuid4()}")
 
     assert response.status_code == 404
+
+
+def _register_payload(password: str) -> dict[str, str]:
+    return {
+        "email": "newuser@example.com",
+        "username": "newuser",
+        "password": password,
+        "first_name": "New",
+        "last_name": "User",
+    }
+
+
+def test_register_rejects_weak_password_with_400(
+    client: TestClient, db: Session
+) -> None:
+    response = client.post("/api/users", json=_register_payload("short"))
+
+    assert response.status_code == 400
+    # A weak password must never reach the database.
+    assert get_by_email(db, "newuser@example.com") is None
+
+
+@pytest.mark.parametrize(
+    "password",
+    [
+        "alllowercase1!",  # missing uppercase
+        "ALLUPPERCASE1!",  # missing lowercase
+        "NoSpecialChar1",  # missing special character
+        "Short1!",  # too short (7 chars)
+        "12345678",  # digits only
+    ],
+)
+def test_register_rejects_each_missing_requirement(
+    client: TestClient, db: Session, password: str
+) -> None:
+    response = client.post("/api/users", json=_register_payload(password))
+
+    assert response.status_code == 400
+    assert get_by_email(db, "newuser@example.com") is None
+
+
+def test_register_accepts_strong_password(client: TestClient, db: Session) -> None:
+    response = client.post("/api/users", json=_register_payload("Strongpass!"))
+
+    assert response.status_code == 201
+    user = get_by_email(db, "newuser@example.com")
+    assert user is not None
+    # Password must be hashed, never stored in plaintext.
+    assert user.hashed_password != "Strongpass!"

@@ -2,6 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from app.core.password_policy import validate_password
 from app.core.security import hash_password
 from app.modules.users.model import User
 from app.modules.users.repository import create as create_user
@@ -18,6 +19,11 @@ def get_user_by_id(db: Session, user_id: UUID) -> User | None:
 
 
 def register_user(db: Session, data: UserCreate) -> User:
+    # Enforce password strength first, before any existence checks, so a
+    # rejected-weak-password response is identical whether or not the email
+    # / username already exists (no user-enumeration oracle). Raises
+    # PasswordPolicyError (a ValueError) -> the router turns it into a 400.
+    validate_password(data.password)
     if get_by_email(db, data.email):
         raise ValueError("Email already registered")
     if get_by_username(db, data.username):

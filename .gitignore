@@ -1,0 +1,62 @@
+# Environment and secrets
+.env
+.env.local
+.env.*.local
+.env.prod
+!.env.example
+!.env.prod.example
+
+# IDE and editor
+.cursor/
+.vscode/
+.idea/
+*.sublime-*
+memory/
+.claude/
+.agents/
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Logs and temp
+*.log
+*.tmp
+.cache/
+tmp/
+temp/
+
+# Dependencies & build artifacts
+node_modules/
+/node_modules/
+dist/
+build/
+coverage/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.uv/
+
+# Frontend / tooling
+apps/frontend/dist/
+apps/frontend/node_modules/
+*.tsbuildinfo
+
+# Docker / local data
+*.sql.gz
+
+# Misc local / agent docs
+scripts/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.husky/
+.github/
